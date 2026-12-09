@@ -1,12 +1,15 @@
 {
   "name": "cloud-panel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "auth:hash": "node scripts/hash-password.mjs",
+    "auth:check": "node scripts/check-auth-config.mjs"
+    
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
