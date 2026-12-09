@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum ServerStatus {
+  ONLINE
+  OFFLINE
+  MAINTENANCE
+  UNKNOWN
+}
+
+enum WebsiteStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+}
+
+enum SslStatus {
+  ACTIVE
+  EXPIRING
+  NOT_INSTALLED
+}
+
+enum DomainStatus {
+  ACTIVE
+  PENDING
+  EXPIRED
+}
+
+enum HostingDatabaseStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum FtpAccountStatus {
+  ACTIVE
+  DISABLED
+}
+
+model User {
+  id           String   @id @default(cuid()) @db.VarChar(30)
+  name         String   @db.VarChar(120)
+  email        String   @unique @db.VarChar(191)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  role         UserRole @default(USER)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.DateTime(3)
+
+  websites         Website[]         @relation("WebsiteOwner")
+  hostingDatabases HostingDatabase[]
+  ftpAccounts      FtpAccount[]
+  activityLogs     ActivityLog[]
+  createdServers   Server[]          @relation("ServerCreator")
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model Server {
+  id              String       @id @default(cuid()) @db.VarChar(30)
+  name            String       @db.VarChar(120)
+  hostname        String       @db.VarChar(191)
+  ipAddress       String?      @map("ip_address") @db.VarChar(45)
+  operatingSystem String?      @map("operating_system") @db.VarChar(120)
+  status          ServerStatus @default(UNKNOWN)
+  createdById     String?      @map("created_by_id") @db.VarChar(30)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.DateTime(3)
+
+  createdBy User?     @relation("ServerCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  websites  Website[]
+
+  @@index([status])
+  @@index([createdById])
+  @@map("servers")
+}
+
+model Website {
+  id           String        @id @default(cuid()) @db.VarChar(30)
+  ownerId      String        @map("owner_id") @db.VarChar(30)
+  serverId     String?       @map("server_id") @db.VarChar(30)
+  name         String        @db.VarChar(120)
+  documentRoot String        @map("document_root") @db.VarChar(255)
+  status       WebsiteStatus @default(PENDING)
+  sslStatus    SslStatus     @default(NOT_INSTALLED) @map("ssl_status")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.DateTime(3)
+
+  owner            User              @relation("WebsiteOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  server           Server?           @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  domains          Domain[]
+  hostingDatabases HostingDatabase[]
+  ftpAccounts      FtpAccount[]
+
+  @@index([ownerId, status])
+  @@index([serverId])
+  @@map("websites")
+}
+
+model Domain {
+  id        String       @id @default(cuid()) @db.VarChar(30)
+  websiteId String       @map("website_id") @db.VarChar(30)
+  domain    String       @unique @db.VarChar(253)
+  isPrimary Boolean      @default(false) @map("is_primary")
+  status    DomainStatus @default(PENDING)
+  createdAt DateTime     @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime     @updatedAt @map("updated_at") @db.DateTime(3)
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId, status])
+  @@map("domains")
+}
+
+model HostingDatabase {
+  id           String                @id @default(cuid()) @db.VarChar(30)
+  ownerId      String                @map("owner_id") @db.VarChar(30)
+  websiteId    String?               @map("website_id") @db.VarChar(30)
+  name         String                @db.VarChar(120)
+  databaseName String                @unique @map("database_name") @db.VarChar(64)
+  databaseUser String                @map("database_user") @db.VarChar(32)
+  databaseHost String                @default("localhost") @map("database_host") @db.VarChar(191)
+  status       HostingDatabaseStatus @default(ACTIVE)
+  createdAt    DateTime              @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt    DateTime              @updatedAt @map("updated_at") @db.DateTime(3)
+
+  owner   User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  website Website? @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, status])
+  @@index([websiteId])
+  @@map("hosting_databases")
+}
+
+model FtpAccount {
+  id        String          @id @default(cuid()) @db.VarChar(30)
+  ownerId   String          @map("owner_id") @db.VarChar(30)
+  websiteId String?         @map("website_id") @db.VarChar(30)
+  username  String          @unique @db.VarChar(191)
+  rootPath  String          @map("root_path") @db.VarChar(255)
+  status    FtpAccountStatus @default(ACTIVE)
+  createdAt DateTime        @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt DateTime        @updatedAt @map("updated_at") @db.DateTime(3)
+
+  owner   User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  website Website? @relation(fields: [websiteId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, status])
+  @@index([websiteId])
+  @@map("ftp_accounts")
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid()) @db.VarChar(30)
+  actorId    String?  @map("actor_id") @db.VarChar(30)
+  action     String   @db.VarChar(60)
+  entityType String   @map("entity_type") @db.VarChar(60)
+  entityId   String?  @map("entity_id") @db.VarChar(60)
+  details    Json?
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  createdAt  DateTime @default(now()) @map("created_at") @db.DateTime(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@map("activity_logs")
+}

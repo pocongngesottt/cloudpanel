@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { authenticate } from "@/lib/auth";
+import { getPrismaClient } from "@/lib/prisma";
 import {
   createSessionToken,
   SESSION_COOKIE_NAME,
@@ -27,8 +28,17 @@ export async function loginAction(
   try {
     const user = await authenticate(email, password);
     if (!user) {
-      return { error: "Email atau password tidak sesuai." };
+      return { error: "Email atau password tidak sesuai, atau akun tidak aktif." };
     }
+
+    await getPrismaClient().activityLog.create({
+      data: {
+        actorId: user.id,
+        action: "AUTH_LOGIN",
+        entityType: "USER",
+        entityId: user.id,
+      },
+    });
 
     const token = createSessionToken(user);
     const cookieStore = await cookies();
@@ -40,9 +50,9 @@ export async function loginAction(
       maxAge: SESSION_TTL_SECONDS,
     });
   } catch (error) {
-    console.error("CloudPanel login configuration error:", error);
+    console.error("CloudPanel database authentication error:", error);
     return {
-      error: "Autentikasi belum dikonfigurasi. Periksa SESSION_SECRET dan akun di .env.local.",
+      error: "Layanan autentikasi tidak tersedia. Periksa koneksi MySQL, DATABASE_URL, dan SESSION_SECRET.",
     };
   }
 

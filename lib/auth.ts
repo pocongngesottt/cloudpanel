@@ -2,37 +2,7 @@ import "server-only";
 
 import { scrypt, timingSafeEqual } from "node:crypto";
 import type { SessionUser, UserRole } from "@/lib/session";
-
-type ConfiguredAccount = {
-  id: string;
-  email: string;
-  name: string;
-  role: UserRole;
-  passwordHash: string;
-};
-
-function configuredAccounts(): ConfiguredAccount[] {
-  const accounts: ConfiguredAccount[] = [
-    {
-      id: "env-admin",
-      email: process.env.ADMIN_EMAIL ?? "",
-      name: process.env.ADMIN_NAME || "CloudPanel Administrator",
-      role: "ADMIN",
-      passwordHash: process.env.ADMIN_PASSWORD_HASH ?? "",
-    },
-    {
-      id: "env-user",
-      email: process.env.USER_EMAIL ?? "",
-      name: process.env.USER_NAME || "Hosting User",
-      role: "USER",
-      passwordHash: process.env.USER_PASSWORD_HASH ?? "",
-    },
-  ];
-
-  return accounts.filter(
-    (account) => account.email.trim() !== "" && account.passwordHash.trim() !== "",
-  );
-}
+import { getPrismaClient } from "@/lib/prisma";
 
 function deriveKey(password: string, salt: Buffer, length: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -44,11 +14,16 @@ function deriveKey(password: string, salt: Buffer, length: number): Promise<Buff
 }
 
 async function verifyPassword(password: string, encodedHash: string): Promise<boolean> {
-  const [algorithm, saltHex, digestHex, extra] = encodedHash.split("$");
+  const [algorithm, saltHex, digestHex, extra] = encodedHash.trim().split("$");
   if (algorithm !== "scrypt" || !saltHex || !digestHex || extra !== undefined) {
     return false;
   }
-  if (!/^[a-f0-9]+$/i.test(saltHex) || !/^[a-f0-9]+$/i.test(digestHex)) {
+  if (
+    saltHex.length % 2 !== 0 ||
+    digestHex.length % 2 !== 0 ||
+    !/^[a-f0-9]+$/i.test(saltHex) ||
+    !/^[a-f0-9]+$/i.test(digestHex)
+  ) {
     return false;
   }
 
@@ -65,18 +40,31 @@ export async function authenticate(
   password: string,
 ): Promise<SessionUser | null> {
   const email = emailInput.trim().toLowerCase();
-  const account = configuredAccounts().find(
-    (candidate) => candidate.email.trim().toLowerCase() === email,
-  );
+  if (!email || !password) return null;
 
-  if (!account || !password) return null;
+  const account = await getPrismaClient().user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      passwordHash: true,
+      isActive: true,
+    },
+  });
+
+  if (!account || !account.isActive) return null;
+
   const valid = await verifyPassword(password, account.passwordHash);
   if (!valid) return null;
 
+  const role: UserRole = account.role === "ADMIN" ? "ADMIN" : "USER";
+
   return {
     id: account.id,
-    email: account.email.trim().toLowerCase(),
-    name: account.name.trim(),
-    role: account.role,
+    email: account.email,
+    name: account.name,
+    role,
   };
 }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { getPrismaClient } from "@/lib/prisma";
 
 export const SESSION_COOKIE_NAME = "cloudpanel_session";
 export const SESSION_TTL_SECONDS = 60 * 60 * 8;
@@ -49,10 +50,13 @@ function isUserRole(value: unknown): value is UserRole {
   return value === "ADMIN" || value === "USER";
 }
 
+/** Verify the signed cookie, then reload role and active status from MySQL. */
 export async function getCurrentUser(): Promise<SessionUser | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
+
+  let userId: string;
 
   try {
     const [encodedPayload, suppliedSignature, extra] = token.split(".");
@@ -75,8 +79,6 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     const now = Math.floor(Date.now() / 1000);
     if (
       typeof payload.id !== "string" ||
-      typeof payload.email !== "string" ||
-      typeof payload.name !== "string" ||
       !isUserRole(payload.role) ||
       typeof payload.exp !== "number" ||
       payload.exp <= now
@@ -84,13 +86,23 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       return null;
     }
 
-    return {
-      id: payload.id,
-      email: payload.email,
-      name: payload.name,
-      role: payload.role,
-    };
+    userId = payload.id;
   } catch {
     return null;
   }
+
+  // Database errors are intentionally not swallowed: an outage is not the same as logout.
+  const account = await getPrismaClient().user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, name: true, role: true, isActive: true },
+  });
+
+  if (!account || !account.isActive) return null;
+
+  return {
+    id: account.id,
+    email: account.email,
+    name: account.name,
+    role: account.role === "ADMIN" ? "ADMIN" : "USER",
+  };
 }

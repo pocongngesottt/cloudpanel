@@ -8,4 +8,7 @@ if (!password || password.length < 12) {
 
 const salt = randomBytes(16);
 const derivedKey = scryptSync(password, salt, 64);
-console.log(`scrypt$${salt.toString("hex")}$${derivedKey.toString("hex")}`);
+// Next.js expands $VAR references inside .env files. Escape separators so
+// this output can be pasted directly into .env.local without corrupting it.
+const encodedHash = `scrypt$${salt.toString("hex")}$${derivedKey.toString("hex")}`;
+console.log(encodedHash.replaceAll("$", "\\$"));
