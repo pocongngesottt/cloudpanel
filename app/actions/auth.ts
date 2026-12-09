@@ -56,7 +56,7 @@ export async function loginAction(
     };
   }
 
-  return redirect("/");
+  return redirect("/dashboard");
 }
 
 export async function logoutAction(): Promise<void> {

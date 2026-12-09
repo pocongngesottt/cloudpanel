@@ -1,33 +1,41 @@
 # CloudPanel — Hosting Control Panel
 
-CloudPanel is a cPanel-inspired hosting control panel starter built with Next.js App Router, TypeScript, Tailwind CSS 4, and Lucide icons.
+CloudPanel is a cPanel-inspired hosting management panel built with Next.js App Router, TypeScript, Tailwind CSS 4, Prisma ORM 7, MySQL, and Lucide icons. The public marketing landing page is available at `/`; the authenticated control panel is available at `/dashboard`.
 
 ## Milestones
 
 ### Milestone 1 — Dashboard UI
-- Responsive hosting dashboard with website list and Add Website UI.
-- Illustrative server metrics and activity cards (not live Linux metrics yet).
+- Public, responsive marketing landing page at `/` with feature overview, product preview, use cases, FAQ, and sign-in CTAs.
+- Authenticated hosting dashboard at `/dashboard` with responsive navigation.
+- Server metrics remain illustrative until the Linux monitoring agent is connected.
 
 ### Milestone 2 — Authentication and roles
 - Sign-in/sign-out and an eight-hour signed HTTP-only session cookie.
 - `ADMIN` and `USER` roles.
-- Protected dashboard route.
-- Initial credentials are configured in `.env.local` and copied into MySQL by the seed script.
+- Protected dashboard and hosting routes.
+- Session role and active status are refreshed from MySQL on protected requests.
 
 ### Milestone 3 — MySQL + Prisma ORM
-- Prisma ORM 7 with the official MariaDB driver adapter for MySQL/MariaDB.
+- Prisma ORM 7 with the MariaDB driver adapter for MySQL/MariaDB.
 - MySQL schema for users, servers, websites, domains, hosting databases, FTP accounts, and activity logs.
-- Login reads the account from MySQL. Session role and active status are refreshed from MySQL on each protected request.
-- `db:seed` creates/updates the initial Admin and User accounts from environment variables.
-- Successful login creates an audit-log entry.
+- Seed creates/updates the initial Admin and User accounts from `.env.local`.
 
-**Still not implemented:** hosting resource provisioning, file operations, live CPU/RAM/storage collection, actual database-user provisioning, FTP provisioning, DNS changes, SSL issuance, firewall changes, and persistent UI CRUD. Those are later milestones and must run through narrowly scoped, audited server-side services—not arbitrary shell commands from the browser.
+### Milestone 4 — Hosting CRUD
+- Website CRUD, including primary domain creation and document-root metadata.
+- Domain CRUD with a single-primary-domain rule per website.
+- Hosting database metadata CRUD.
+- FTP account metadata CRUD.
+- Admin can manage all users' resources; User can only manage resources owned by their account.
+- Server-side ownership checks on every mutation; activity logs written within the same transaction.
+- Dashboard website list and database count are read from MySQL.
+
+**Provisioning is not included in Milestone 4:** website CRUD does not create directories or Nginx virtual hosts; domain CRUD does not update registrar DNS; database records do not execute `CREATE DATABASE` / `CREATE USER`; FTP records do not create Linux/FTP users. These later operations must be performed by a narrowly scoped, audited Linux provisioning service. Do not expose arbitrary shell commands to browser actions.
 
 ## Requirements
 
 - Node.js 20.19+ (Node.js 22 LTS or 24 LTS recommended for Prisma 7).
 - npm 10+.
-- MySQL 5.6+ or a compatible MariaDB server.
+- MySQL 8 or a compatible MariaDB server.
 
 ## 1. Install dependencies
 
@@ -35,11 +43,9 @@ CloudPanel is a cPanel-inspired hosting control panel starter built with Next.js
 npm install
 ```
 
-If updating an existing Stage 2 checkout, this installs Prisma 7, its MySQL adapter, dotenv, and tsx.
+## 2. Create the database and application user
 
-## 2. Create the MySQL database and application account
-
-Run this SQL in phpMyAdmin, MySQL Workbench, or a MySQL administrative terminal. Replace the example password with a strong password of your own:
+Run this SQL as a MySQL administrator in HeidiSQL, MySQL Workbench, or a MySQL terminal. Replace the example password with a strong secret:
 
 ```sql
 CREATE DATABASE IF NOT EXISTS cloudpanel
@@ -52,96 +58,97 @@ CREATE USER IF NOT EXISTS 'cloudpanel_user'@'127.0.0.1'
 GRANT ALL PRIVILEGES ON cloudpanel.*
   TO 'cloudpanel_user'@'127.0.0.1';
 
+CREATE DATABASE IF NOT EXISTS cloudpanel_shadow
+  CHARACTER SET utf8mb4
+  COLLATE utf8mb4_unicode_ci;
+
+GRANT CREATE, ALTER, DROP, INDEX, REFERENCES ON cloudpanel_shadow.*
+  TO 'cloudpanel_user'@'127.0.0.1';
+
 FLUSH PRIVILEGES;
 ```
 
-For a MySQL server running on another machine, create a narrowly scoped account for that application's host instead of opening the account to `%` unnecessarily.
+If the application account already exists, use `ALTER USER` to update its password; `CREATE USER IF NOT EXISTS` does not reset an existing password. Keep MySQL bound to localhost/private networking.
 
 ## 3. Configure `.env.local`
 
-Copy `.env.example` to `.env.local`, then keep the existing Stage 2 `SESSION_SECRET` and seed account values. Set a real `DATABASE_URL`:
+Copy `.env.example` to `.env.local`. Use the same password in both database URLs. URL-encode reserved characters in the password (`@`, `#`, `%`, `/`, `:` and similar). Do not commit `.env.local` or share its contents.
 
 ```env
-DATABASE_URL="mysql://cloudpanel_user:URL_ENCODED_DB_PASSWORD@127.0.0.1:3306/cloudpanel"
+DATABASE_URL="mysql://cloudpanel_user:URL_ENCODED_PASSWORD@127.0.0.1:3306/cloudpanel"
+SHADOW_DATABASE_URL="mysql://cloudpanel_user:URL_ENCODED_PASSWORD@127.0.0.1:3306/cloudpanel_shadow"
 ```
 
-URL-encode reserved characters in the database password (for example `@`, `#`, `%`, `/`, and `:`). Do not commit `.env.local` or share its contents.
-
-The `ADMIN_PASSWORD_HASH` and `USER_PASSWORD_HASH` values are the scrypt hashes created by:
+Keep a random `SESSION_SECRET` of at least 32 characters and the Admin/User seed settings. Generate scrypt password hashes with:
 
 ```powershell
-npm run auth:hash -- "YourAdminPasswordAtLeast12Chars"
-npm run auth:hash -- "YourUserPasswordAtLeast12Chars"
+npm run auth:hash -- "A-strong-admin-password"
+npm run auth:hash -- "A-strong-user-password"
 ```
 
-Copy the hash output as printed into `.env.local`. Keep the `\$` escape characters if the hash helper prints them. The seed script normalizes escaped separators before saving the hash in MySQL. The actual login password is the original password, not the hash.
+Store the generated hashes in `.env.local` using the literal-dollar escaping expected by Next.js dotenv loading. The seed script normalizes escaped separators before writing to MySQL. Never store plaintext account passwords in the database.
 
-## 4. Generate Prisma Client and apply the schema
+## 4. Generate Prisma Client and migrate
 
 ```powershell
 npm run db:generate
 npm run db:migrate -- --name init
 ```
 
-Prisma compares `prisma/schema.prisma` with the target database, creates a timestamped SQL migration under `prisma/migrations`, applies it to MySQL, and generates the client. Review and commit the generated migration folder.
+`SHADOW_DATABASE_URL` points to a separate disposable database used by `prisma migrate dev`. Never point it at the primary `cloudpanel` database. The configured account needs migration privileges on the primary database and the required DDL privileges on the shadow database.
 
-## 5. Seed the initial Admin and User accounts
+## 5. Seed initial accounts and verify
 
 ```powershell
 npm run db:seed
+npm run db:check
 ```
 
-Seeding is explicit in Prisma 7. It upserts the two accounts based on email. If you change either password hash in `.env.local`, rerun `npm run db:seed` for the database account to be updated.
+The seed command upserts the configured Admin and User accounts by email. If you update a seed hash in `.env.local`, run `npm run db:seed` again.
 
-## 6. Check the database and run CloudPanel
+## 6. Run CloudPanel
 
 ```powershell
-npm run db:check
 npm run dev
 ```
 
-Open <http://localhost:3000/login>.
+Open <http://localhost:3000> for the public landing page, <http://localhost:3000/login> to sign in, and <http://localhost:3000/dashboard> for the protected dashboard after authentication.
 
-Initial login accounts (provided the hashes in `.env.local` were generated using these passwords):
+## Public and authenticated routes
 
-| Role | Email | Initial password |
-|---|---|---|
-| Admin | `admin@cloudpanel.local` | `PasswordAdmin123!` |
-| User | `user@cloudpanel.local` | `PasswordUser123!` |
+- `/` — public CloudPanel marketing landing page.
+- `/login` — sign-in page.
+- `/dashboard` — authenticated dashboard (protected by the `(panel)` route-group layout).
 
-Change these passwords before exposing the panel outside a local development environment.
+## Hosting CRUD routes
 
-## Useful database commands
+- `/websites` — create, list, edit, delete websites; creating a website also creates its primary domain record.
+- `/domains` — create, list, edit, delete domains and choose the primary domain for a website.
+- `/databases` — maintain hosting database name/user/host metadata.
+- `/ftp-accounts` — maintain FTP username/root-directory metadata.
+
+All mutations run as server actions. A `USER` can only access records whose owner is their own user ID. An `ADMIN` can access all resource records and can assign new resources to active users. Relations are checked on the server, not by trusting form fields.
+
+### Important limitations
+
+- Website `documentRoot` is metadata only; no directory or Nginx virtual host is created yet.
+- Domain status is metadata only; no DNS registrar changes are made.
+- Hosting database name/user are metadata only; no external database/user is provisioned and no password is stored.
+- FTP username/root path are metadata only; no Linux account or FTP daemon configuration is created and no FTP password is collected.
+- CPU, RAM, disk, bandwidth, and server uptime cards remain demo/illustrative until a Linux monitoring agent is implemented.
+
+## Useful commands
 
 ```powershell
-npm run db:check       # Check connectivity and basic table counts
-npm run db:studio      # Open Prisma Studio
-npm run db:migrate     # Create/apply a development migration
-npm run db:deploy      # Apply committed migrations in production
-npm run db:seed        # Upsert initial Admin/User accounts
-npm run db:generate    # Regenerate Prisma Client
-```
-
-## Role and ownership model
-
-- Admin can administer all records; User-owned resources are scoped by `ownerId`.
-- Website, hosting database, and FTP account records are linked to their owner.
-- Domains belong to a website; website access is checked through its owner.
-- Session role and account active state are reloaded from MySQL rather than trusting stale role data in the cookie.
-- Every future CRUD server action/API must enforce role and owner checks on the server. Hiding navigation items is not authorization.
-
-The database stores FTP usernames/root paths and hosting database names/users, not plaintext credentials for external services. Secret storage/provisioning needs encryption and a server-side service in a later milestone.
-
-## Production / Linux notes
-
-For deployment, provision MySQL and a dedicated restricted database account on the Linux host. Put `DATABASE_URL`, `SESSION_SECRET`, and seed account hashes in the server's environment (or a protected `.env.local` file), never in Git. Apply migrations with:
-
-```bash
-npm install
+npm run db:generate
+npm run db:migrate -- --name change_name
 npm run db:deploy
 npm run db:seed
+npm run db:check
+npm run db:studio
 npm run build
-npm run start
 ```
 
-Keep MySQL bound to localhost/private networking and the Next.js Node port behind Nginx. Do not expose MySQL port 3306 to the public internet.
+## Linux deployment notes
+
+On the Linux VPS, configure production `DATABASE_URL`, `SHADOW_DATABASE_URL` only if you need development migration tooling there, and `SESSION_SECRET` via protected environment configuration. Apply committed migrations with `npm run db:deploy`, seed only when intentionally provisioning the initial accounts, build with `npm run build`, then run behind Nginx. Do not expose MySQL port 3306 publicly. Do not deploy `prisma migrate dev` to production.

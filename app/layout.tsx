@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CloudPanel — Server Control Center",
-  description: "A clean hosting control panel dashboard.",
+  title: "CloudPanel — Hosting Management, Simplified",
+  description: "Kelola website, domain, database, dan akses hosting melalui satu panel yang terstruktur.",
 };
 
 export default function RootLayout({

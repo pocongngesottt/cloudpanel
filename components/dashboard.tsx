@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState, type ComponentType, type FormEvent } from "react";
+import { useMemo, useState, type ComponentType } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   ArrowUpRight,
@@ -41,28 +43,29 @@ type NavItem = {
   icon: ComponentType<{ size?: number; strokeWidth?: number }>;
   badge?: string;
   disabled?: boolean;
+  href?: string;
 };
 
 type Website = {
   domain: string;
   folder: string;
-  status: "Active" | "Pending";
-  ssl: "Secured" | "Expiring";
+  status: string;
+  ssl: string;
   updated: string;
   initials: string;
   tone: string;
 };
 
 const navGroups: { title: string; items: NavItem[] }[] = [
-  { title: "OVERVIEW", items: [{ label: "Dashboard", icon: LayoutDashboard }] },
+  { title: "OVERVIEW", items: [{ label: "Dashboard", icon: LayoutDashboard, href: "/dashboard" }] },
   {
     title: "HOSTING",
     items: [
-      { label: "Websites", icon: Globe2, badge: "12" },
-      { label: "Domains", icon: Code2 },
-      { label: "Databases", icon: Database },
-      { label: "File Manager", icon: FolderClosed },
-      { label: "FTP Accounts", icon: Download },
+      { label: "Websites", icon: Globe2, href: "/websites" },
+      { label: "Domains", icon: Code2, href: "/domains" },
+      { label: "Databases", icon: Database, href: "/databases" },
+      { label: "File Manager", icon: FolderClosed, disabled: true },
+      { label: "FTP Accounts", icon: Download, href: "/ftp-accounts" },
     ],
   },
   {
@@ -92,18 +95,6 @@ const userNavGroups = navGroups
   }))
   .filter((group) => group.items.length > 0);
 
-const initialWebsites: Website[] = [
-  { domain: "acme-studio.com", folder: "/public_html/acme", status: "Active", ssl: "Secured", updated: "2 min ago", initials: "AS", tone: "bg-blue-50 text-blue-700" },
-  { domain: "northernlabs.id", folder: "/public_html/northern", status: "Active", ssl: "Secured", updated: "18 min ago", initials: "NL", tone: "bg-violet-50 text-violet-700" },
-  { domain: "kreatifspace.co", folder: "/public_html/kreatif", status: "Active", ssl: "Expiring", updated: "1 hour ago", initials: "KS", tone: "bg-amber-50 text-amber-700" },
-  { domain: "myportfolio.dev", folder: "/public_html/portfolio", status: "Pending", ssl: "Secured", updated: "Yesterday", initials: "MP", tone: "bg-emerald-50 text-emerald-700" },
-];
-
-const userWebsites: Website[] = [
-  { domain: "mybusiness.id", folder: "/home/user/public_html/mybusiness", status: "Active", ssl: "Secured", updated: "12 min ago", initials: "MB", tone: "bg-blue-50 text-blue-700" },
-  { domain: "portfolio-user.dev", folder: "/home/user/public_html/portfolio", status: "Pending", ssl: "Expiring", updated: "Yesterday", initials: "PU", tone: "bg-violet-50 text-violet-700" },
-];
-
 const adminActivities = [
   { title: "SSL certificate renewed", detail: "acme-studio.com", time: "10 minutes ago", icon: LockKeyhole, color: "bg-emerald-50 text-emerald-600" },
   { title: "New database created", detail: "northern_store", time: "34 minutes ago", icon: Database, color: "bg-blue-50 text-blue-600" },
@@ -127,6 +118,7 @@ function BrandMark() {
 
 function Sidebar({ mobileOpen, onClose, user }: { mobileOpen: boolean; onClose: () => void; user: SessionUser }) {
   const visibleGroups = user.role === "ADMIN" ? navGroups : userNavGroups;
+  const pathname = usePathname();
   return (
     <>
       {mobileOpen && <button aria-label="Close navigation overlay" onClick={onClose} className="fixed inset-0 z-40 bg-slate-950/35 lg:hidden" />}
@@ -148,15 +140,10 @@ function Sidebar({ mobileOpen, onClose, user }: { mobileOpen: boolean; onClose: 
               <div className="mb-2 px-3 text-[9px] font-bold tracking-[1.55px] text-slate-400">{group.title}</div>
               <div className="space-y-1">
                 {group.items.map((item) => {
-                  const active = item.label === "Dashboard";
-                  return (
-                    <button key={item.label} disabled={item.disabled || !active} title={!active ? "Coming soon" : item.label} className={`group flex w-full items-center gap-3 rounded-xl px-3 py-[10px] text-left text-[12px] font-medium transition ${active ? "bg-[#edf4ff] text-[#245fda]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"} ${item.disabled || !active ? "cursor-not-allowed opacity-65" : ""}`}>
-                      <item.icon size={17} strokeWidth={active ? 2.25 : 1.8} />
-                      <span className="flex-1">{item.label}</span>
-                      {item.badge && <span className={`rounded-md px-1.5 py-0.5 text-[10px] ${active ? "bg-white text-blue-600" : "bg-slate-100 text-slate-500"}`}>{item.badge}</span>}
-                      {item.label !== "Dashboard" && <span className="text-[9px] font-medium text-slate-300">SOON</span>}
-                    </button>
-                  );
+                  const active = item.href === pathname;
+                  const className = `group flex w-full items-center gap-3 rounded-xl px-3 py-[10px] text-left text-[12px] font-medium transition ${active ? "bg-[#edf4ff] text-[#245fda]" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"} ${item.disabled || !item.href ? "cursor-not-allowed opacity-65" : ""}`;
+                  const content = <><item.icon size={17} strokeWidth={active ? 2.25 : 1.8} /><span className="flex-1">{item.label}</span>{item.badge && <span className={`rounded-md px-1.5 py-0.5 text-[10px] ${active ? "bg-white text-blue-600" : "bg-slate-100 text-slate-500"}`}>{item.badge}</span>}{!item.href && <span className="text-[9px] font-medium text-slate-300">SOON</span>}</>;
+                  return item.href && !item.disabled ? <Link key={item.label} href={item.href} className={className}>{content}</Link> : <button key={item.label} type="button" disabled title="Coming soon" className={className}>{content}</button>;
                 })}
               </div>
             </div>
@@ -173,7 +160,7 @@ function Sidebar({ mobileOpen, onClose, user }: { mobileOpen: boolean; onClose: 
             <p className="mb-3 text-[10px] leading-[1.65] text-slate-500">Check the documentation or get help with your server.</p>
             <button className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#e0e8f4] bg-white py-2 text-[10px] font-semibold text-[#31588e] shadow-sm hover:bg-blue-50">Visit help center <ExternalLink size={12} /></button>
           </div>
-          <div className="mt-4 flex items-center justify-between px-1 text-[9px] text-slate-400"><span>CloudPanel v0.2.0</span><span>© 2026</span></div>
+          <div className="mt-4 flex items-center justify-between px-1 text-[9px] text-slate-400"><span>CloudPanel v0.4.0</span><span>© 2026</span></div>
         </div>
       </aside>
     </>
@@ -265,7 +252,7 @@ function WebsitesTable({ websites, onAdd }: { websites: Website[]; onAdd: () => 
           <tbody>{websites.map((site) => <tr key={site.domain} className="border-t border-[#f0f3f7] transition hover:bg-[#fbfcfe]"><td className="px-5 py-3.5"><div className="flex items-center gap-3"><div className={`flex h-8 w-8 items-center justify-center rounded-[10px] text-[9px] font-bold ${site.tone}`}>{site.initials}</div><div><div className="text-[11px] font-semibold text-[#203657]">{site.domain}</div><div className="mt-0.5 text-[9px] text-slate-400">{site.folder}</div></div></div></td><td className="px-4 py-3.5"><span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[9px] font-semibold ${site.status === "Active" ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"}`}><i className={`h-1.5 w-1.5 rounded-full ${site.status === "Active" ? "bg-emerald-500" : "bg-amber-500"}`} />{site.status}</span></td><td className="px-4 py-3.5"><span className={`inline-flex items-center gap-1.5 text-[9px] font-medium ${site.ssl === "Secured" ? "text-emerald-600" : "text-amber-600"}`}>{site.ssl === "Secured" ? <LockKeyhole size={11} /> : <Clock3 size={11} />}{site.ssl}</span></td><td className="px-4 py-3.5 text-[9px] text-slate-400">{site.updated}</td><td className="px-4 py-3.5 text-right"><button aria-label={`More actions for ${site.domain}`} className="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><MoreHorizontal size={16} /></button></td></tr>)}</tbody>
         </table>
       </div>
-      <div className="flex items-center justify-between border-t border-[#edf1f6] px-5 py-3"><span className="text-[9px] text-slate-400">Showing {websites.length} of 12 websites · Demo data</span><button className="inline-flex items-center gap-1 text-[9px] font-semibold text-blue-600 hover:text-blue-800">View all websites <ChevronRight size={12} /></button></div>
+      <div className="flex items-center justify-between border-t border-[#edf1f6] px-5 py-3"><span className="text-[9px] text-slate-400">Showing latest {websites.length} website records from MySQL</span><Link href="/websites" className="inline-flex items-center gap-1 text-[9px] font-semibold text-blue-600 hover:text-blue-800">View all websites <ChevronRight size={12} /></Link></div>
     </div>
   );
 }
@@ -291,54 +278,15 @@ function ServerInfo() {
   );
 }
 
-function AddWebsiteModal({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (domain: string) => void }) {
-  const [domain, setDomain] = useState("");
-  const [error, setError] = useState("");
-  if (!open) return null;
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const normalized = domain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/$/, "");
-    if (!/^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i.test(normalized)) {
-      setError("Enter a valid domain, for example example.com.");
-      return;
-    }
-    onCreate(normalized);
-    setDomain("");
-    setError("");
-  };
-  return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/40 p-4 backdrop-blur-[2px]" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className="soft-enter w-full max-w-[430px] rounded-2xl border border-white/70 bg-white p-6 shadow-2xl">
-        <div className="mb-5 flex items-start justify-between"><div><div className="text-[16px] font-bold text-[#1b3152]">Add a website</div><p className="mt-1 text-[10px] text-slate-400">Add a domain to your hosting account.</p></div><button onClick={onClose} aria-label="Close modal" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"><X size={17} /></button></div>
-        <form onSubmit={handleSubmit}>
-          <label htmlFor="domain" className="mb-2 block text-[10px] font-semibold text-slate-600">Domain name</label>
-          <div className="flex items-center rounded-xl border border-slate-200 px-3 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100"><Globe2 size={15} className="shrink-0 text-slate-400" /><input id="domain" autoFocus value={domain} onChange={(event) => { setDomain(event.target.value); setError(""); }} placeholder="example.com" className="h-11 w-full bg-transparent px-2 text-[12px] text-slate-700 outline-none placeholder:text-slate-300" /></div>
-          {error && <p className="mt-2 text-[10px] text-rose-600">{error}</p>}
-          <div className="mt-3 rounded-xl bg-blue-50/70 p-3 text-[9px] leading-relaxed text-blue-700">Demo interaction: this adds a row to the dashboard only. DNS, web server vhost, document root, and SSL are not configured yet.</div>
-          <div className="mt-5 flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2.5 text-[10px] font-semibold text-slate-500 hover:bg-slate-50">Cancel</button><button type="submit" className="rounded-lg bg-blue-600 px-4 py-2.5 text-[10px] font-semibold text-white shadow-sm hover:bg-blue-700">Add website</button></div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-export default function Dashboard({ user }: { user: SessionUser }) {
+export default function Dashboard({ user, websites, websiteCount, databaseCount }: { user: SessionUser; websites: Website[]; websiteCount: number; databaseCount: number }) {
   const isAdmin = user.role === "ADMIN";
   const displayName = user.name.split(" ")[0] || user.name;
   const initials = user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [period, setPeriod] = useState("24 hours");
-  const [showModal, setShowModal] = useState(false);
-  const [websites, setWebsites] = useState(isAdmin ? initialWebsites : userWebsites);
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const filteredWebsites = useMemo(() => websites.filter((site) => site.domain.toLowerCase().includes(search.toLowerCase())), [websites, search]);
-
-  const createWebsite = (domain: string) => {
-    if (websites.some((site) => site.domain === domain)) return;
-    const initials = domain.split(".")[0].slice(0, 2).toUpperCase();
-    setWebsites((current) => [{ domain, folder: `/public_html/${domain.split(".")[0]}`, status: "Pending", ssl: "Expiring", updated: "Just now", initials, tone: "bg-sky-50 text-sky-700" }, ...current]);
-    setShowModal(false);
-  };
 
   return (
     <div className="min-h-screen bg-[#f5f7fb]">
@@ -355,16 +303,16 @@ export default function Dashboard({ user }: { user: SessionUser }) {
         </header>
 
         <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-7 sm:py-8 lg:px-9">
-          <div className="soft-enter mb-6 flex flex-wrap items-end justify-between gap-3"><div><div className="mb-2 flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[1.3px] text-blue-600"><span className="h-1.5 w-1.5 rounded-full bg-blue-500" /> Overview</div><h1 className="text-[24px] font-bold tracking-[-1px] text-[#172d4e] sm:text-[27px]">Welcome, {displayName} <span className="inline-block origin-bottom-right">✦</span></h1><p className="mt-1.5 text-[11px] text-slate-400">{isAdmin ? "Here’s what’s happening across your hosting server." : "Here’s an overview of your hosting account."}</p></div><div className="flex items-center gap-2 rounded-lg border border-[#e6ebf2] bg-white px-3 py-2 text-[9px] font-medium text-slate-500"><Clock3 size={12} className="text-slate-400" /><span>Updated just now</span><span className="mx-0.5 h-1 w-1 rounded-full bg-slate-300" /><span className="text-emerald-600">Demo mode</span></div></div>
+          <div className="soft-enter mb-6 flex flex-wrap items-end justify-between gap-3"><div><div className="mb-2 flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[1.3px] text-blue-600"><span className="h-1.5 w-1.5 rounded-full bg-blue-500" /> Overview</div><h1 className="text-[24px] font-bold tracking-[-1px] text-[#172d4e] sm:text-[27px]">Welcome, {displayName} <span className="inline-block origin-bottom-right">✦</span></h1><p className="mt-1.5 text-[11px] text-slate-400">{isAdmin ? "Here’s what’s happening across your hosting server." : "Here’s an overview of your hosting account."}</p></div><div className="flex items-center gap-2 rounded-lg border border-[#e6ebf2] bg-white px-3 py-2 text-[9px] font-medium text-slate-500"><Clock3 size={12} className="text-slate-400" /><span>Updated just now</span><span className="mx-0.5 h-1 w-1 rounded-full bg-slate-300" /><span className="text-emerald-600">MySQL data · demo metrics</span></div></div>
 
           <section className="soft-enter relative mb-5 overflow-hidden rounded-2xl bg-gradient-to-r from-[#17345f] via-[#1d447c] to-[#2458a1] p-5 text-white shadow-lg shadow-blue-950/10 sm:p-6">
             <div className="pointer-events-none absolute -right-10 -top-28 h-64 w-64 rounded-full border border-white/10" /><div className="pointer-events-none absolute -right-1 -top-20 h-52 w-52 rounded-full border border-white/10" /><div className="pointer-events-none absolute bottom-[-95px] right-[23%] h-44 w-44 rounded-full bg-blue-400/10 blur-2xl" />
-            <div className="relative flex flex-wrap items-center justify-between gap-5"><div className="max-w-[550px]"><div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[9px] font-semibold text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_8px_#6ee7b7]" /> {isAdmin ? "SERVER OPERATIONAL" : "ACCOUNT ACTIVE"}</div><h2 className="text-[18px] font-bold tracking-[-0.5px] sm:text-[20px]">{isAdmin ? "Everything is running smoothly." : "Your hosting workspace is ready."}</h2><p className="mt-1.5 max-w-[430px] text-[10px] leading-relaxed text-blue-100/75">{isAdmin ? "Your hosting environment is healthy. Monitor resource usage and manage your websites from one place." : "Manage your websites and hosting resources from your personal workspace."}</p><div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[9px] text-blue-100/75">{isAdmin && <span className="flex items-center gap-1.5"><Server size={12} /> cloud-vps-01</span>}<span className="flex items-center gap-1.5"><Globe2 size={12} /> {websites.length} websites</span>{isAdmin && <span className="flex items-center gap-1.5"><Activity size={12} /> 99.9% uptime</span>}</div></div><div className="relative hidden h-[104px] w-[142px] items-center justify-center sm:flex"><div className="absolute h-[100px] w-[100px] rounded-full border border-blue-100/15" /><div className="absolute h-[76px] w-[76px] rounded-full border border-blue-100/20" /><div className="flex h-[54px] w-[54px] items-center justify-center rounded-2xl border border-white/15 bg-white/10 shadow-xl backdrop-blur"><Server size={25} strokeWidth={1.5} /></div><span className="absolute right-1 top-3 h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_12px_#6ee7b7]" /></div></div>
+            <div className="relative flex flex-wrap items-center justify-between gap-5"><div className="max-w-[550px]"><div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[9px] font-semibold text-emerald-200"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300 shadow-[0_0_8px_#6ee7b7]" /> {isAdmin ? "SERVER OPERATIONAL" : "ACCOUNT ACTIVE"}</div><h2 className="text-[18px] font-bold tracking-[-0.5px] sm:text-[20px]">{isAdmin ? "Everything is running smoothly." : "Your hosting workspace is ready."}</h2><p className="mt-1.5 max-w-[430px] text-[10px] leading-relaxed text-blue-100/75">{isAdmin ? "Your hosting environment is healthy. Monitor resource usage and manage your websites from one place." : "Manage your websites and hosting resources from your personal workspace."}</p><div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-[9px] text-blue-100/75">{isAdmin && <span className="flex items-center gap-1.5"><Server size={12} /> cloud-vps-01</span>}<span className="flex items-center gap-1.5"><Globe2 size={12} /> {websiteCount} websites</span>{isAdmin && <span className="flex items-center gap-1.5"><Activity size={12} /> 99.9% uptime</span>}</div></div><div className="relative hidden h-[104px] w-[142px] items-center justify-center sm:flex"><div className="absolute h-[100px] w-[100px] rounded-full border border-blue-100/15" /><div className="absolute h-[76px] w-[76px] rounded-full border border-blue-100/20" /><div className="flex h-[54px] w-[54px] items-center justify-center rounded-2xl border border-white/15 bg-white/10 shadow-xl backdrop-blur"><Server size={25} strokeWidth={1.5} /></div><span className="absolute right-1 top-3 h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_12px_#6ee7b7]" /></div></div>
           </section>
 
           <section className="mb-5 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label={isAdmin ? "Total websites" : "My websites"} value={isAdmin ? String(12 + Math.max(0, websites.length - initialWebsites.length)) : String(websites.length)} note={isAdmin ? "Across all accounts" : "In your account"} change={isAdmin ? "2" : undefined} icon={Globe2} accent="bg-blue-50 text-blue-600" />
-            <MetricCard label={isAdmin ? "Active databases" : "My databases"} value={isAdmin ? "08" : "02"} note={isAdmin ? "Across all websites" : "Assigned to you"} change={isAdmin ? "1" : undefined} icon={Database} accent="bg-violet-50 text-violet-600" />
+            <MetricCard label={isAdmin ? "Total websites" : "My websites"} value={String(websiteCount)} note={isAdmin ? "Across all accounts" : "In your account"} change={isAdmin ? "2" : undefined} icon={Globe2} accent="bg-blue-50 text-blue-600" />
+            <MetricCard label={isAdmin ? "Active databases" : "My databases"} value={String(databaseCount)} note={isAdmin ? "Across all websites" : "Assigned to you"} change={isAdmin ? "1" : undefined} icon={Database} accent="bg-violet-50 text-violet-600" />
             <MetricCard label="Storage used" value="64" unit="%" note={isAdmin ? "128 GB of 200 GB" : "6.4 GB of 10 GB"} icon={HardDrive} accent="bg-cyan-50 text-cyan-600" progress={64} />
             <MetricCard label="Bandwidth" value="72" unit="%" note={isAdmin ? "720 GB of 1 TB" : "72 GB of 100 GB"} icon={Activity} accent="bg-amber-50 text-amber-600" progress={72} />
           </section>
@@ -375,12 +323,11 @@ export default function Dashboard({ user }: { user: SessionUser }) {
             <section className="mb-5 grid grid-cols-1 gap-4 xl:grid-cols-2"><UsageCard isAdmin={isAdmin} /><div className="panel-shadow rounded-2xl border border-[#e9eef5] bg-white p-5"><div className="mb-3 text-[13px] font-bold text-[#1c3151]">Account access</div><div className="space-y-3 text-[10px]"><div className="flex items-center justify-between"><span className="text-slate-400">Account role</span><span className="font-semibold text-slate-700">Hosting User</span></div><div className="flex items-center justify-between"><span className="text-slate-400">Email</span><span className="font-semibold text-slate-700">{user.email}</span></div><div className="flex items-center justify-between"><span className="text-slate-400">Access scope</span><span className="font-semibold text-emerald-600">Own resources</span></div></div><div className="mt-5 rounded-xl bg-blue-50 p-3 text-[9px] leading-relaxed text-blue-700">Your account can manage its own hosting resources. Server-wide settings are reserved for administrators.</div></div></section>
           )}
 
-          <section className="mb-5 grid grid-cols-1 gap-4 2xl:grid-cols-[1.65fr_1fr]"><div className="min-w-0"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-[14px] font-bold text-[#1c3151]">Hosting overview</h2><div className="md:hidden"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search websites..." className="h-8 w-[150px] rounded-lg border border-[#e8edf4] bg-white px-3 text-[10px] outline-none focus:border-blue-300" /></div></div><WebsitesTable websites={filteredWebsites} onAdd={() => setShowModal(true)} /></div><div className="space-y-4"><ActivityPanel isAdmin={isAdmin} />{isAdmin && <ServerInfo />}</div></section>
+          <section className="mb-5 grid grid-cols-1 gap-4 2xl:grid-cols-[1.65fr_1fr]"><div className="min-w-0"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-[14px] font-bold text-[#1c3151]">Hosting overview</h2><div className="md:hidden"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search websites..." className="h-8 w-[150px] rounded-lg border border-[#e8edf4] bg-white px-3 text-[10px] outline-none focus:border-blue-300" /></div></div><WebsitesTable websites={filteredWebsites} onAdd={() => router.push("/websites")} /></div><div className="space-y-4"><ActivityPanel isAdmin={isAdmin} />{isAdmin && <ServerInfo />}</div></section>
 
           <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e8edf4] py-5 text-[9px] text-slate-400"><span>© 2026 CloudPanel. Built for your server.</span><div className="flex items-center gap-4"><span className="flex items-center gap-1"><CircleHelp size={11} /> Documentation</span><span>System status</span><span>Privacy</span></div></footer>
         </div>
       </main>
-      <AddWebsiteModal open={showModal} onClose={() => setShowModal(false)} onCreate={createWebsite} />
     </div>
   );
 }

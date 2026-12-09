@@ -28,13 +28,16 @@ async function main() {
   const prisma = new PrismaClient({ adapter: createAdapter() });
   try {
     await prisma.$queryRaw`SELECT 1`;
-    const [users, servers, websites, domains] = await Promise.all([
+    const [users, servers, websites, domains, hostingDatabases, ftpAccounts, activityLogs] = await Promise.all([
       prisma.user.count(),
       prisma.server.count(),
       prisma.website.count(),
       prisma.domain.count(),
+      prisma.hostingDatabase.count(),
+      prisma.ftpAccount.count(),
+      prisma.activityLog.count(),
     ]);
-    console.table({ users, servers, websites, domains });
+    console.table({ users, servers, websites, domains, hostingDatabases, ftpAccounts, activityLogs });
     console.log("MySQL connection: OK");
   } finally {
     await prisma.$disconnect();
