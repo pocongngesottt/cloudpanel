@@ -1,14 +1,24 @@
 {
   "name": "cloud-panel",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "prisma generate && next dev",
+    "build": "prisma generate && next build",
     "start": "next start",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "auth:hash": "node scripts/hash-password.mjs",
+    "auth:check": "node scripts/check-auth-config.mjs",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio",
+    "db:check": "tsx scripts/check-db.ts"
   },
   "dependencies": {
+    "@prisma/adapter-mariadb": "^7.0.0",
+    "@prisma/client": "^7.0.0",
     "lucide-react": "^0.468.0",
     "next": "^16.5.1",
     "react": "^19.3.1",
@@ -19,9 +29,12 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "dotenv": "^17.2.3",
     "eslint": "^9.0.0",
     "eslint-config-next": "^16.5.1",
+    "prisma": "^7.0.0",
     "tailwindcss": "^4.1.0",
+    "tsx": "^4.20.6",
     "typescript": "^5.0.0"
   }
 }
